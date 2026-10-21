@@ -1,6 +1,6 @@
 # House Electrical — project guide
 
-Browser tool for documenting a home's electrical circuits on a two-floor plan. Single user, desk use, no backend.
+Browser tool for documenting a home's electrical circuits on a one-to-four-floor plan. Single user, desk use, no backend.
 Hosted on GitHub Pages; the house data is one JSON file (kept in Google Drive) opened and saved in place
 with the File System Access API (Chrome/Edge only).
 
@@ -40,7 +40,7 @@ with the File System Access API (Chrome/Edge only).
   dirty flag and re-rendering work. Never mutate `getDoc()` outside a commit. UI-only state (current floor,
   selection, view mode, display options) lives in `js/ui/viewstate.js` and is never saved.
 - Ids: `id(prefix)` from `model.js`. Prefixes: `w_` wall, `o_` opening, `a_` area, `d_` device, `b_` breaker,
-  `g_` switch group. Floors are `F1`, `F2`; panels `p_main`, `p_sub`.
+  `g_` switch group. Floors are `F1`, `F2`…; panels `p_main`, `p_sub`.
 - Derived data (room a device is in, device counts per circuit) is computed, never stored.
 - Drags use `store.beginGesture / updateGesture / endGesture` so a whole drag is one undo step.
 - Tools are plain objects (see header of `js/tools/index.js`); the renderer calls `tool.overlay(h)` for
@@ -53,6 +53,13 @@ with the File System Access API (Chrome/Edge only).
   R outlet · 2 240V · H hardwired · S switch · L light · C cable · E ethernet · K link switches · B assign circuit ·
   F fit · Esc · Delete.
 - Device symbols scale up when zoomed out (min ~15px) and text tags hide below 1.6 px/inch.
+- **Buildings**: a detached garage/shed is just walls + areas + devices drawn apart on the shared floor plane.
+  `buildings(doc)` (model.js) groups everything within 120" into buildings (largest = "Main building"; exterior
+  areas join only the one building they touch). Print makes one sheet per building per floor that has content in
+  it (`planArea` option 'buildings' vs 'property'), clipped to that building's bounds (`printFloorSVG` `clip`).
+  Feeders to outbuildings are data only (panel `fedFromBreakerId` + location); no feeder run is drawn.
+- **Tooltips**: every button gets a `title`; tool buttons show `Name (KEY)` + a one-line TIPS entry in toolrail.js.
+  Add a title to any new control.
 - Layout: row 1 = dark app bar (File, file name, Plan|Panels|Print, undo/redo); row 2 = per-view toolbar
   (`.toolbar` with `.tb-group` / `.tb-label` / `.seg` segmented buttons). Tool options dock across the top of
   the canvas. Nothing else floats over the drawing except the toast. Keep new controls in these places.
@@ -64,7 +71,7 @@ index.html          app shell          css/app.css, css/print.css
 js/main.js          boot, file commands, top bar, shortcuts
 js/model.js         SCHEMA_VERSION, newHouse, migrate, validate, slot math, id()
 js/store.js         doc state, commit/undo/redo, dirty flag, subscribe
-js/fileio.js        open / save in place / save as / reopen last (handle in IndexedDB)
+js/fileio.js        open / save in place / save as / recent files (last 6 handles in IndexedDB, per browser)
 js/units.js         ft-in parse/format
 js/geometry.js      points, snapping, projection, polygon area / label point
 js/ui/viewstate.js  UI-only state (floor, selection, tool, display toggles)
@@ -89,7 +96,9 @@ samples/sample-house.json   tests/index.html
 Top level: `schemaVersion, meta{name, modified, notes}, settings{gridIn, defaultWallIn{exterior, interior}},
 floors[], walls[], openings[], areas[], devices[], panels[], breakers[], switchGroups[]`.
 
-- **floor** `{id, name, order}`
+- **floor** `{id, name, order}` — 1 to `MAX_FLOORS` (4); New house asks for 1–3, the House panel adds/renames/deletes.
+  `order` is the floor digit in device codes and is never renumbered (deleting F2 leaves F3 as 3). `addFloor()`,
+  `deleteFloor()` (cascades via `deleteIds`), `floorContents()` in model.js. Never delete the last floor.
 - **wall** `{id, floorId, kind: exterior|interior, a{x,y}, b{x,y}, thicknessIn}`
 - **opening** `{id, wallId, kind: door|window|opening, offsetIn (from wall end a), widthIn, hinge: a|b, swing: left|right}`
 - **area** `{id, floorId, name, kind: room|garage|attic|exterior|stair, points[{x,y}], stairDir?: up|down}`

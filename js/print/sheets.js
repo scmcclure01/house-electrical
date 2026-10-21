@@ -5,7 +5,7 @@
 import { printFloorSVG, houseBounds } from '../render/plan.js';
 import { symbolMarkup } from '../render/symbols.js';
 import {
-  DEVICE_NAMES, NUM_PREFIX, LOW_VOLTAGE, slotsOf, slotRow, slotSide, breakerCode, breakerName,
+  DEVICE_NAMES, NUM_PREFIX, LOW_VOLTAGE, inBounds, slotsOf, slotRow, slotSide, breakerCode, breakerName,
   deviceCode, fedPanel, circuitStats, unassignedDevices, areaAt,
 } from '../model.js';
 
@@ -41,8 +41,8 @@ function legendSymbol(d) {
   return `<svg width="26" height="22" viewBox="-13 -11 26 22" class="print-plan"><g class="device">${symbolMarkup({ rot: 0, ...d })}</g></svg>`;
 }
 
-function floorLegend(doc, floorId) {
-  const devs = doc.devices.filter(d => d.floorId === floorId);
+function floorLegend(doc, floorId, bounds) {
+  const devs = doc.devices.filter(d => d.floorId === floorId && (!bounds || inBounds(d, bounds)));
   const variants = new Map();
   const add = (key, d, label) => { if (!variants.has(key)) variants.set(key, { d, label }); };
   for (const d of devs) {
@@ -80,11 +80,12 @@ function scaleBar(k) {
     <text x="0" y="17" font-size="8">0</text><text x="${len.toFixed(3)}in" y="17" font-size="8" text-anchor="middle">${ft}'</text></svg>`;
 }
 
-export function floorSheet(doc, floor, paper, opts) {
+// building = {name, bounds} to print just that structure, or null for the whole property.
+export function floorSheet(doc, floor, paper, opts, building = null) {
   const cw = paper.w - 2 * MARGIN, ch = paper.h - 2 * MARGIN;
   const side = paper.w > 12 ? 3.1 : 2.25;
   const boxW = cw - side - 0.2, boxH = ch;
-  const hb = houseBounds(doc) ?? { minX: 0, minY: 0, maxX: 480, maxY: 360 };
+  const hb = building?.bounds ?? houseBounds(doc) ?? { minX: 0, minY: 0, maxX: 480, maxY: 360 };
   const pad = 30;
   const worldW = hb.maxX - hb.minX + pad * 2, worldH = hb.maxY - hb.minY + pad * 2;
   // k = paper CSS px per world inch. 'standard' uses the largest architectural scale that fits;
@@ -98,12 +99,13 @@ export function floorSheet(doc, floor, paper, opts) {
   const cx = (hb.minX + hb.maxX) / 2, cy = (hb.minY + hb.maxY) / 2;
   const ww = (boxW * 96) / k, wh = (boxH * 96) / k;
   const rect = { minX: cx - ww / 2, minY: cy - wh / 2, maxX: cx + ww / 2, maxY: cy + wh / 2 };
-  const svg = printFloorSVG(doc, floor.id, rect, k, { tagMode: opts.tagMode, dims: opts.dims });
+  const clip = building ? { minX: hb.minX - pad, minY: hb.minY - pad, maxX: hb.maxX + pad, maxY: hb.maxY + pad } : null;
+  const svg = printFloorSVG(doc, floor.id, rect, k, { tagMode: opts.tagMode, dims: opts.dims, clip });
   return `<section class="sheet sheet-floor">
     <div class="floor-plan">${svg}</div>
     <aside class="floor-side" style="width:${side}in">
-      ${floorLegend(doc, floor.id)}
-      ${titleBlock(doc, `Electrical plan — ${floor.name}`, `Scale ${scaleLabel}`, scaleBar(k))}
+      ${floorLegend(doc, floor.id, building?.bounds)}
+      ${titleBlock(doc, `Electrical plan — ${floor.name}`, `${building ? `${esc(building.name)} · ` : ''}Scale ${scaleLabel}`, scaleBar(k))}
     </aside>
   </section>`;
 }

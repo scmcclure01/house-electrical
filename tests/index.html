@@ -19,7 +19,8 @@
     import { projectOnSegment, pointInPolygon, polygonArea, labelPoint, snapAngle, snapToGrid } from '../js/geometry.js';
     import { deleteIds, findById, areaAt, normalizeDevice, isWallMounted, slotProblem, breakerName, circuitStats, unassignedDevices, nextColor, assignableBreakers, PALETTE,
       nextDeviceNum, deviceCode, renumberDevices, breakerCode, nextPanelCode, parseNum,
-      groupOf, switchesFor, toggleLoad, pairSwitches, unpairSwitch, cleanSwitchGroups } from '../js/model.js';
+      groupOf, switchesFor, toggleLoad, pairSwitches, unpairSwitch, cleanSwitchGroups,
+      addFloor, deleteFloor, floorContents, buildings, floorHasContent, MAX_FLOORS } from '../js/model.js';
 
     const out = document.getElementById('out');
     let pass = 0, fail = 0;
@@ -255,6 +256,63 @@
       toggleLoad(d, 's1', 'l1');
       deleteIds(d, ['s1']);
       eq(d.switchGroups.length, 0);
+    });
+
+    // floors
+    test('newHouse can have 1, 2 or 3 floors', () => {
+      eq([1, 2, 3].map(n => newHouse('x', n).floors.map(f => f.name)), [['Main Floor'], ['First Floor', 'Second Floor'], ['First Floor', 'Second Floor', 'Third Floor']]);
+      eq(newHouse('x', 3).floors.map(f => [f.id, f.order]), [['F1', 1], ['F2', 2], ['F3', 3]]);
+    });
+    test('addFloor takes the next number and never reuses an id', () => {
+      const d = newHouse('x', 1);
+      const f2 = addFloor(d), f3 = addFloor(d, 'Basement');
+      eq([f2.id, f2.order, f3.id, f3.name, f3.order, d.floors.length], ['F2', 2, 'F3', 'Basement', 3, 3]);
+      d.floors.splice(1, 1); // F2 removed: the next floor must not collide with F3
+      eq(addFloor(d).id, 'F4');
+      eq(MAX_FLOORS, 4);
+    });
+    test('deleteFloor removes its contents but keeps other floors numbered', () => {
+      const d = newHouse('x', 2);
+      d.walls.push({ id: 'w1', floorId: 'F2', kind: 'interior', a: {x:0,y:0}, b: {x:96,y:0}, thicknessIn: 4 }, { id: 'w2', floorId: 'F1', kind: 'interior', a: {x:0,y:0}, b: {x:96,y:0}, thicknessIn: 4 });
+      d.openings.push({ id: 'o1', wallId: 'w1', kind: 'door', offsetIn: 10, widthIn: 30, hinge: 'a', swing: 'left' });
+      d.devices.push(normalizeDevice({ id: 'd1', floorId: 'F2', type: 'outlet', x: 5, y: 5, num: 'R201' }), normalizeDevice({ id: 'd2', floorId: 'F1', type: 'outlet', x: 5, y: 5, num: 'R101' }));
+      eq(floorContents(d, 'F2'), { walls: ['w1'], areas: [], devices: ['d1'] });
+      eq(deleteFloor(d, 'F2'), true);
+      eq([d.floors.map(f => f.id), d.walls.map(w => w.id), d.openings.length, d.devices.map(x => x.num)], [['F1'], ['w2'], 0, ['R101']]);
+      eq(deleteFloor(d, 'F1'), false); // never the last floor
+    });
+
+    // buildings (detached garage etc.)
+    const box = (x, y, w, h) => [{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
+    function twoBuildings() {
+      const d = newHouse();
+      d.areas.push({ id: 'h', floorId: 'F1', name: 'Living', kind: 'room', points: box(0, 0, 400, 300) });
+      d.walls.push({ id: 'wh', floorId: 'F1', kind: 'exterior', a: {x:0,y:0}, b: {x:400,y:0}, thicknessIn: 6 });
+      d.areas.push({ id: 'g', floorId: 'F1', name: 'Detached Garage', kind: 'garage', points: box(900, 40, 240, 240) });
+      d.devices.push(normalizeDevice({ id: 'dg', floorId: 'F1', type: 'outlet', x: 1000, y: 100, num: 'R101' }));
+      return d;
+    }
+    test('buildings: a distant garage is its own building; the house is the main one', () => {
+      const b = buildings(twoBuildings());
+      eq([b.length, b[0].name, b[1].name, b[1].bounds], [2, 'Main building', 'Detached Garage', { minX: 900, minY: 40, maxX: 1140, maxY: 280 }]);
+    });
+    test('buildings: an attached garage and a nearby patio stay with the house', () => {
+      const d = newHouse();
+      d.areas.push({ id: 'h', floorId: 'F1', name: 'Living', kind: 'room', points: box(0, 0, 400, 300) });
+      d.areas.push({ id: 'g', floorId: 'F1', name: 'Garage', kind: 'garage', points: box(-264, 48, 264, 252) });
+      d.areas.push({ id: 'p', floorId: 'F1', name: 'Patio', kind: 'exterior', points: box(200, -120, 200, 120) });
+      const b = buildings(d);
+      eq([b.length, b[0].bounds], [1, { minX: -264, minY: -120, maxX: 400, maxY: 300 }]);
+    });
+    test('buildings: a yard touching two buildings joins neither', () => {
+      const d = twoBuildings();
+      d.areas.push({ id: 'y', floorId: 'F1', name: 'Yard', kind: 'exterior', points: box(-100, -100, 1400, 500) });
+      eq(buildings(d).map(b => b.bounds.maxX), [400, 1140]);
+    });
+    test('floorHasContent checks one floor inside bounds', () => {
+      const d = twoBuildings();
+      const g = buildings(d)[1].bounds;
+      eq([floorHasContent(d, 'F1', g), floorHasContent(d, 'F2', g)], [true, false]);
     });
 
     // gestures

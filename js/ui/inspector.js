@@ -3,7 +3,7 @@
 
 import { getDoc, commit, isReadOnly } from '../store.js';
 import { view, setView } from './viewstate.js';
-import { findById, deleteIds, wallLength, areaAt, normalizeDevice, WALL_KINDS, AREA_KINDS, OPENING_KINDS,
+import { findById, deleteIds, wallLength, addFloor, deleteFloor, floorContents, MAX_FLOORS, areaAt, normalizeDevice, WALL_KINDS, AREA_KINDS, OPENING_KINDS,
   DEVICE_TYPES, DEVICE_NAMES, LIGHT_KINDS, LOW_VOLTAGE, assignableBreakers, breakerTitle, deviceCode, nextDeviceNum,
   renumberDevices, groupOf, switchesFor, toggleLoad, unpairSwitch, cleanSwitchGroups, isSwitchable } from '../model.js';
 import { setTool } from '../tools/index.js';
@@ -56,7 +56,7 @@ function button(selector, fn) {
   b.addEventListener('click', fn);
 }
 
-const deleteBtn = '<button id="ins-delete" class="danger">Delete</button>';
+const deleteBtn = '<button id="ins-delete" class="danger" title="Delete the selection (Delete key). Undo with ⌘Z.">Delete</button>';
 function bindDelete(ids) {
   button('#ins-delete', () => commit(ids.length === 1 ? 'Delete' : `Delete ${ids.length} items`, doc => deleteIds(doc, ids)));
 }
@@ -71,13 +71,47 @@ function renderHouse(doc) {
     <p class="meta">${counts}</p>
     <p class="meta">Schema v${doc.schemaVersion} · last saved ${doc.meta.modified ? new Date(doc.meta.modified).toLocaleString() : '—'}</p>
     <p class="meta tip">Tip: select something on the plan to edit it here.</p>
+    <h3 class="sub-head">Floors</h3>
+    ${doc.floors.toSorted((a, b) => a.order - b.order).map(f => `
+      <div class="floor-row"><span class="floor-num" title="The number used in device codes (R${f.order}01)">${f.order}</span>
+        <input class="floor-name" data-floor="${f.id}" value="${esc(f.name)}" aria-label="Floor name">
+        ${doc.floors.length > 1 ? `<button class="floor-del" data-floor="${f.id}" title="Delete this floor and everything on it">✕</button>` : ''}</div>`).join('')}
+    ${doc.floors.length < MAX_FLOORS ? '<button id="ins-add-floor" title="Add another floor, e.g. a basement or third story">+ Add floor</button>' : ''}
+    <p class="meta">A floor's number is part of every device code on it. Deleting a floor never renumbers the others.</p>
     <h3 class="sub-head">Device numbers</h3>
     <p class="meta">Each device gets a permanent number: type letter + floor + sequence (R103 = 3rd outlet on floor 1).
       Once it's on a breaker the full code adds the panel and slot: <b>M7-R103</b>.<br>
       R outlet · V 240V · E hardwired · S switch · L light/fan · TV cable · D data</p>
-    <button id="ins-renumber">Renumber all devices…</button>`;
+    <button id="ins-renumber" title="Re-sequence every device number room by room, top-to-bottom and left-to-right">Renumber all devices…</button>`;
   bind('#ins-house-name', 'Rename house', (d, v) => { d.meta.name = v.trim(); });
   bind('#ins-house-notes', 'Edit house notes', (d, v) => { d.meta.notes = v; });
+  el.querySelectorAll('.floor-name').forEach(inp => {
+    inp.disabled = isReadOnly();
+    inp.addEventListener('change', () => {
+      const name = inp.value.trim();
+      if (!name) { inp.value = doc.floors.find(f => f.id === inp.dataset.floor).name; return; }
+      selfCommit = true;
+      try { commit('Rename floor', d => { d.floors.find(f => f.id === inp.dataset.floor).name = name; }); } finally { selfCommit = false; }
+    });
+  });
+  el.querySelectorAll('.floor-del').forEach(b => {
+    b.disabled = isReadOnly();
+    b.addEventListener('click', () => {
+      const f = doc.floors.find(x => x.id === b.dataset.floor);
+      const c = floorContents(doc, f.id);
+      const what = c.walls.length + c.areas.length + c.devices.length
+        ? `${c.walls.length} walls, ${c.areas.length} areas and ${c.devices.length} devices` : 'nothing drawn yet';
+      if (!confirm(`Delete ${f.name} and everything on it (${what})? You can undo this with ⌘Z.`)) return;
+      const next = doc.floors.find(x => x.id !== f.id).id;
+      commit('Delete floor', d => deleteFloor(d, f.id));
+      if (view.floorId === f.id) setView({ floorId: next, selection: [] });
+    });
+  });
+  button('#ins-add-floor', () => {
+    let added;
+    commit('Add floor', d => { added = addFloor(d); });
+    setView({ floorId: added.id, selection: [] });
+  });
   button('#ins-renumber', () => {
     if (!confirm('Renumber every device room by room (top-to-bottom, left-to-right)? Numbers you have already written on labels will change.')) return;
     commit('Renumber devices', renumberDevices);
@@ -198,7 +232,7 @@ function linkFields(doc, d) {
       <h3 class="sub-head">Controls</h3>
       ${loads.length ? `<ul class="link-list">${loads.map(x => codeItem(doc, x, `data-unlink="${x.id}"`)).join('')}</ul>` : '<p class="meta">Nothing linked yet.</p>'}
       ${partner ? `<p class="meta">3-way with <span class="mono">${esc(deviceCode(doc, partner))}</span>${partner.label ? ` (${esc(partner.label)})` : ''} <button id="ins-unpair" class="link-btn">Unpair</button></p>` : ''}
-      <button id="ins-link">Link lights &amp; outlets…</button>`;
+      <button id="ins-link" title="Open the Link tool (K) on this switch">Link lights &amp; outlets…</button>`;
   }
   if (!isSwitchable(d)) return '';
   const sws = switchesFor(doc, d.id).map(i => byId.get(i)).filter(Boolean);
@@ -290,7 +324,7 @@ function renderMulti(items, doc) {
     ${bulk}
     <p class="meta">Drag to move them together, or use the arrow keys (Shift = 1").</p>
     ${deleteBtn}
-    <button id="ins-clear">Clear selection</button>`;
+    <button id="ins-clear" title="Deselect everything (Esc)">Clear selection</button>`;
   bind('#ins-bulk-breaker', 'Set circuit', (d2, v) => {
     if (v === '__mixed') return;
     for (const x of d2.devices) if (ids.has(x.id) && x.breakerId !== (v || null)) { x.breakerId = v || null; x.verified = false; }

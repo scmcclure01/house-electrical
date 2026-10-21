@@ -55,24 +55,43 @@ function afterOpen({ doc, readOnly, warning, problems, name }) {
   if (warning) notify(warning, true);
   else if (problems.length) notify(`Opened ${name} with ${problems.length} problem(s): ${problems[0]}`, true);
   else notify(`Opened ${name}`);
-  refreshReopen();
+  refreshRecent();
+}
+
+// The New house dialog. Resolves to {name, floors}, or null if cancelled.
+function askNewHouse() {
+  const dlg = $('#new-house-dialog');
+  $('#nh-name').value = 'My House';
+  dlg.querySelector('input[name=floors][value="2"]').checked = true;
+  return new Promise(resolve => {
+    dlg.addEventListener('close', () => {
+      resolve(dlg.returnValue === 'ok'
+        ? { name: $('#nh-name').value.trim() || 'My House', floors: Number(dlg.querySelector('input[name=floors]:checked').value) }
+        : null);
+    }, { once: true });
+    dlg.returnValue = '';
+    dlg.showModal();
+    $('#nh-name').select();
+  });
 }
 
 const commands = {
   async new() {
     if (!confirmDiscard()) return;
+    const choice = await askNewHouse();
+    if (!choice) return;
     fileio.clearHandle();
-    store.load(newHouse());
+    store.load(newHouse(choice.name, choice.floors));
     setView({ floorId: 'F1', selection: [] });
-    notify('New house — use Save as… to choose where to keep it.');
+    notify('New house. Use Save as… (⇧⌘S) to choose where to keep it.');
   },
   async open() {
     if (!confirmDiscard()) return;
     afterOpen(await fileio.openFile());
   },
-  async reopen() {
+  async recent(i) {
     if (!confirmDiscard()) return;
-    afterOpen(await fileio.reopenLast());
+    afterOpen(await fileio.openRecent(i));
   },
   async sample() {
     if (!confirmDiscard()) return;
@@ -97,13 +116,13 @@ const commands = {
     const name = await fileio.saveFileAs(store.getDoc());
     store.markSaved();
     notify(`Saved ${name}`);
-    refreshReopen();
+    refreshRecent();
   },
 };
 
-async function run(cmd) {
+async function run(cmd, arg) {
   try {
-    await commands[cmd]();
+    await commands[cmd](arg);
   } catch (err) {
     if (err?.name === 'AbortError') return; // user cancelled a picker
     console.error(err);
@@ -111,16 +130,25 @@ async function run(cmd) {
   }
 }
 
-async function refreshReopen() {
-  const name = await fileio.lastFileName();
-  const btn = $('#cmd-reopen');
-  btn.disabled = !name || !fileio.supported;
-  btn.textContent = name ? `Reopen ${name}` : 'Reopen last';
+async function refreshRecent() {
+  const names = fileio.supported ? await fileio.recentFiles() : [];
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  $('#recent-list').innerHTML = names.length
+    ? names.map((n, i) => `<button data-recent="${i}" title="Open ${esc(n)} again (the browser may ask permission once)">${esc(n)}</button>`).join('') +
+      '<button data-clear-recent class="menu-small" title="Forget the recent files list (your files are not touched)">Clear recent list</button>'
+    : '<span class="menu-empty">None yet</span>';
 }
 
 // ---------- wiring ----------
 const fileMenu = $('#file-menu');
-fileMenu.querySelector('.menu-btn').addEventListener('click', e => { e.stopPropagation(); fileMenu.classList.toggle('open'); });
+fileMenu.querySelector('.menu-btn').addEventListener('click', e => { e.stopPropagation(); refreshRecent(); fileMenu.classList.toggle('open'); });
+$('#recent-list').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  fileMenu.classList.remove('open');
+  if (b.dataset.recent !== undefined) run('recent', Number(b.dataset.recent));
+  else if (b.hasAttribute('data-clear-recent')) fileio.clearRecent().then(refreshRecent);
+});
 document.addEventListener('click', () => fileMenu.classList.remove('open'));
 fileMenu.querySelectorAll('[data-cmd]').forEach(b => b.addEventListener('click', () => { fileMenu.classList.remove('open'); run(b.dataset.cmd); }));
 
@@ -143,13 +171,13 @@ window.addEventListener('beforeunload', e => { if (store.isDirty()) { e.preventD
 
 if (!fileio.supported) {
   $('#unsupported').hidden = false;
-  document.querySelectorAll('[data-cmd="open"], [data-cmd="reopen"], [data-cmd="save"], [data-cmd="saveAs"]').forEach(b => { b.disabled = true; });
+  document.querySelectorAll('[data-cmd="open"], [data-cmd="save"], [data-cmd="saveAs"]').forEach(b => { b.disabled = true; });
 }
 
 // Show which build is running (helps spot a stale cached copy).
 $('#build-id').textContent = `build ${document.querySelector('meta[name=build]')?.content ?? 'dev'}`;
 
-refreshReopen();
+refreshRecent();
 renderAll();
 
 // Testing / demo hook: index.html#sample, #sample-panels or #sample-print opens the sample house in that view.

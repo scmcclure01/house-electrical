@@ -25,8 +25,8 @@ function render() {
   bar.innerHTML = `
     <div class="tb-group">
       <span class="tb-label">Floor</span>
-      <div class="seg">${floors.map(f => `<button data-floor="${f.id}"${on(f.id === view.floorId)}>${esc(f.name)}</button>`).join('')}</div>
-      <label class="tb-check" title="Show the other floor as a faint outline"><input type="checkbox" id="tb-ghost"${view.ghost ? ' checked' : ''}> Ghost</label>
+      <div class="seg">${floors.map(f => `<button data-floor="${f.id}"${on(f.id === view.floorId)} title="Show ${esc(f.name)}">${esc(f.name)}</button>`).join('')}</div>
+      ${floors.length > 1 ? `<label class="tb-check" title="Show the other floors as faint blue outlines, to line up walls and stairs"><input type="checkbox" id="tb-ghost"${view.ghost ? ' checked' : ''}> Ghost</label>` : ''}
     </div>
     <div class="tb-sep"></div>
     <div class="tb-group">
@@ -49,7 +49,7 @@ function render() {
     </div>
     <div class="tb-spacer"></div>
     <div class="tb-group">
-      <label class="tb-check"><input type="checkbox" id="tb-dims"${view.showDims ? ' checked' : ''}> Dimensions</label>
+      <label class="tb-check" title="Label every wall with its length"><input type="checkbox" id="tb-dims"${view.showDims ? ' checked' : ''}> Dimensions</label>
       <div class="seg">
         <button id="tb-zoom-out" title="Zoom out (−)">−</button>
         <button id="tb-fit" title="Fit house (F)">Fit</button>

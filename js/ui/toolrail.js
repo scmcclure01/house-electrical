@@ -26,6 +26,27 @@ const GROUPS = [['select'], ['extWall', 'intWall', 'area', 'stair'], ['door', 'w
 const ICON_DEVICE = { outlet: {}, receptacle240: {}, hardwired: {}, switch: { switchKind: 'single' }, light: { lightKind: 'ceiling' }, cable: {}, ethernet: {} };
 for (const t of DEVICE_TYPES) ICONS[t] = `<g transform="translate(12 12) scale(1.15)" class="icon-sym">${symbolMarkup({ type: t, rot: 0, ...ICON_DEVICE[t] })}</g>`;
 
+// One-line description shown in each button's hover tooltip, under "Name (KEY)".
+const TIPS = {
+  select: 'Click to select. Drag to move, drag a corner handle to reshape, drag empty space to box-select.',
+  extWall: 'Draw exterior walls. Click corners, or type a length like 12\'6 and press Return.',
+  intWall: 'Draw interior walls. Corners snap to existing walls and the 6" grid.',
+  area: 'Outline a room, garage, attic or exterior area, then name it.',
+  stair: 'Outline the stair opening (shown hatched with an UP/DN arrow).',
+  door: 'Click a wall to add a door. Width, hinge and swing are set on the right.',
+  window: 'Click a wall to add a window.',
+  opening: 'Click a wall to add an open doorway (no door).',
+  outlet: 'Place a duplex outlet. Snaps to the nearest wall, facing into the room.',
+  receptacle240: 'Place a 240V receptacle (dryer, range, EV charger).',
+  hardwired: 'Place hardwired equipment (dishwasher, water heater, fan, furnace).',
+  switch: 'Place a switch. Choose single-pole or 3-way in the options strip.',
+  light: 'Place a light: ceiling, wall, recessed or fan. Ceiling lights snap to room centers.',
+  cable: 'Place a cable TV drop. Add its port number on the right.',
+  ethernet: 'Place an ethernet / data drop. Add its port number on the right.',
+  link: 'Link a switch to the lights and outlets it controls. Shift-click a second switch to pair a 3-way.',
+  assign: 'Pick a breaker, then click devices to put them on that circuit (box-select works too).',
+};
+
 const rail = document.getElementById('tool-rail');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const opts = document.getElementById('tool-options');
@@ -39,7 +60,8 @@ function buildRail() {
       const b = document.createElement('button');
       b.className = 'rail-btn';
       b.dataset.tool = name;
-      b.title = `${t.label} (${t.shortcut.toUpperCase()})`;
+      b.title = `${t.label} (${t.shortcut.toUpperCase()})${TIPS[name] ? `\n${TIPS[name]}` : ''}`;
+      b.setAttribute('aria-label', `${t.label}, shortcut ${t.shortcut.toUpperCase()}`);
       b.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22">${ICONS[name]}</svg>`;
       b.addEventListener('click', () => setTool(name));
       rail.append(b);

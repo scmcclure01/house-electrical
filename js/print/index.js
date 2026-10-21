@@ -4,6 +4,7 @@
 import * as store from '../store.js';
 import { view, setView, onViewChange } from '../ui/viewstate.js';
 import { PAPER, MARGIN, floorSheet, circuitTableSheet, panelScheduleSheet, labelsSheet } from './sheets.js';
+import { buildings, floorHasContent } from '../model.js';
 
 const toolbar = document.getElementById('print-toolbar');
 const optionsEl = document.getElementById('print-options');
@@ -19,7 +20,19 @@ const isOn = key => !opts().off.includes(key);
 
 function sheetList(doc) {
   const list = [];
-  for (const f of doc.floors.toSorted((a, b) => a.order - b.order)) list.push({ key: `floor:${f.id}`, label: `${f.name} plan`, build: p => floorSheet(doc, f, p, opts()) });
+  const floors = doc.floors.toSorted((a, b) => a.order - b.order);
+  const bl = buildings(doc);
+  if (bl.length > 1 && opts().planArea !== 'property') {
+    // Several separate structures: one sheet per building (and per floor that has anything in it), each at its own scale.
+    for (const b of bl) {
+      for (const f of floors) {
+        if (b.index > 0 && !floorHasContent(doc, f.id, b.bounds)) continue;
+        list.push({ key: b.index === 0 ? `floor:${f.id}` : `floor:${f.id}:b${b.index}`, label: `${f.name} plan: ${b.name}`, build: p => floorSheet(doc, f, p, opts(), b) });
+      }
+    }
+  } else {
+    for (const f of floors) list.push({ key: `floor:${f.id}`, label: `${f.name} plan`, build: p => floorSheet(doc, f, p, opts()) });
+  }
   list.push({ key: 'table', label: 'Circuit table', build: () => circuitTableSheet(doc) });
   for (const panel of doc.panels) list.push({ key: `panel:${panel.id}`, label: `${panel.name} panel schedule`, build: p => panelScheduleSheet(doc, panel, p) });
   list.push({ key: 'labels', label: 'Breaker number labels', build: () => labelsSheet(doc, opts()) });
@@ -30,10 +43,10 @@ function renderToolbar() {
   const o = opts();
   toolbar.innerHTML = `
     <div class="tb-group"><span class="tb-label">Paper</span>
-      <div class="seg">${Object.entries(PAPER).map(([k, p]) => `<button data-paper="${k}"${o.paper === k ? ' class="active"' : ''}>${p.name}</button>`).join('')}</div>
+      <div class="seg">${Object.entries(PAPER).map(([k, p]) => `<button data-paper="${k}"${o.paper === k ? ' class="active"' : ''} title="Print on ${p.name} paper, landscape">${p.name}</button>`).join('')}</div>
       <span class="meta">landscape</span></div>
     <div class="tb-sep"></div>
-    <button id="pr-print" class="primary">Print / Save as PDF…</button>
+    <button id="pr-print" class="primary" title="Open the browser's print dialog. Choose Save as PDF there to make a PDF file.">Print / Save as PDF…</button>
     <div class="tb-spacer"></div>
     <span class="meta">In the print dialog choose <b>Save as PDF</b>, keep margins at <b>Default</b>, and tick <b>Background graphics</b> for circuit colors.</span>`;
 }
@@ -48,6 +61,10 @@ function renderOptions(doc) {
     <label>Text beside devices <select id="pr-tags">
       ${[['numbers', 'Device numbers'], ['both', 'Numbers + details'], ['details', 'Details only'], ['none', 'None']].map(([v, t]) => `<option value="${v}"${o.tagMode === v ? ' selected' : ''}>${t}</option>`).join('')}
     </select></label>
+    ${buildings(doc).length > 1 ? `<label>Separate buildings <select id="pr-area" title="Your drawing has structures set apart from each other, such as a detached garage">
+      <option value="buildings"${o.planArea !== 'property' ? ' selected' : ''}>Each building on its own sheet</option>
+      <option value="property"${o.planArea === 'property' ? ' selected' : ''}>Whole property on one sheet</option>
+    </select></label>` : ''}
     <label>Plan scale <select id="pr-scale">
       <option value="fit"${o.planScale !== 'standard' ? ' selected' : ''}>Fit to page (with scale bar)</option>
       <option value="standard"${o.planScale === 'standard' ? ' selected' : ''}>Largest standard scale (e.g. 1/8" = 1')</option>
@@ -103,6 +120,7 @@ optionsEl.addEventListener('change', e => {
   } else if (t.id === 'pr-tags') setOpts({ tagMode: t.value });
   else if (t.id === 'pr-dims') setOpts({ dims: t.checked });
   else if (t.id === 'pr-scale') setOpts({ planScale: t.value });
+  else if (t.id === 'pr-area') setOpts({ planArea: t.value });
   else if (t.id === 'pr-lsize') setOpts({ labelSize: t.value });
   else if (t.id === 'pr-prefix') setOpts({ labelPrefix: t.checked });
 });

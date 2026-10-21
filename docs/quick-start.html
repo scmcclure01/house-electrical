@@ -66,24 +66,23 @@
   <h2>Before you start</h2>
   <p>Open <a href="https://scmcclure01.github.io/house-electrical/">scmcclure01.github.io/house-electrical</a> in <b>Chrome or Edge</b>. Firefox and Safari can't save back into your file.</p>
   <ol>
-    <li><b>File → Open…</b> and pick your house file. Yours is <code>Dev House.json</code> in Google Drive › My Drive › Claude › Personal › House Sketch and Electrical Panel. Next time, use <b>File → Reopen</b>.</li>
+    <li><b>File → New house…</b> to start: name it and choose 1, 2 or 3 floors. Then <kbd>⇧⌘S</kbd> (<b>Save as…</b>) and pick where the file lives: any folder, including a Google Drive or Dropbox folder, so it's backed up and available on other computers.</li>
+    <li>To continue later, <b>File → Open…</b> and pick your file, or choose it from <b>File → Recent files</b>. Recent files are remembered per browser, so on a new computer use <b>Open…</b> once.</li>
     <li>Click <b>Save changes</b> the first time Chrome asks to edit the file. After that, <kbd>⌘S</kbd> saves in place with no dialog.</li>
     <li>A blue <b>●</b> beside the file name means unsaved changes. Chrome warns you before closing with unsaved work.</li>
-    <li>To experiment safely, use <b>File → Load sample house</b>. It isn't linked to your file.</li>
+    <li>To experiment safely, use <b>File → Load sample house</b>. It isn't linked to any file.</li>
   </ol>
+  <p class="note">Your house file stays on your computer. Nothing is uploaded. Don't edit the same file on two computers at once; the later save wins.</p>
 
   <h3>Screen layout</h3>
   <table>
     <tr><th>Area</th><th>What's there</th></tr>
     <tr><td class="k"><b>Top bar</b> (dark)</td><td>File menu · file name · <b>Plan / Panels / Print</b> views · Undo / Redo</td></tr>
     <tr><td class="k"><b>Toolbar</b> (second row)</td><td>Plan: Floor · Ghost · Show (Circuits / Unassigned) · Labels · Dimensions · zoom<br>Panels: + Add panel &nbsp;·&nbsp; Print: paper size + Print button</td></tr>
-    <tr><td class="k"><b>Left rail</b></td><td>Drawing, device, Link and Assign tools. Hover a button for its name and key.</td></tr>
-    <tr><td class="k"><b>Tool options strip</b></td><td>Across the top of the drawing when a tool has options: GFCI/AFCI, switch or light type, breaker picker.</td></tr>
-    <tr><td class="k"><b>Right panel</b></td><td>Properties of whatever is selected. With nothing selected: house name, notes, <i>Renumber all devices</i>.</td></tr>
-    <tr><td class="k"><b>Status bar</b></td><td>Hint for the current tool (left) · cursor position and build number (right)</td></tr>
+    <tr><td class="k"><b>Left rail</b></td><td>Drawing, device, Link and Assign tools. <b>Hover any button</b> for its name, shortcut key and a one-line description. Options for the chosen tool appear in a strip across the top of the drawing.</td></tr>
+    <tr><td class="k"><b>Right panel</b></td><td>Properties of whatever is selected. With nothing selected: house name, floors, <i>Renumber all devices</i>.</td></tr>
+    <tr><td class="k"><b>Status bar</b></td><td>Hint for the current tool · cursor position · build number</td></tr>
   </table>
-
-  <div class="callout">After an app update, check the <b>build number</b> at the bottom right. If it's older than expected, reload the page.</div>
 
   <h3>Mouse and trackpad</h3>
   <table>
@@ -101,14 +100,14 @@
   <h2>Workflow</h2>
   <p>Work in this order: draw, place devices, set up panels, map circuits, link switches, print. Save with <kbd>⌘S</kbd> as you go.</p>
   <ol class="steps">
-    <li><b>Draw the first floor</b> (Plan view, First Floor).
+    <li><b>Draw the first floor</b> (Plan view, first floor button in the toolbar).
       <ul>
         <li><kbd>W</kbd>, click a corner, point the mouse along the wall, type the tape-measure length (<code>12'6</code>, <code>12 6</code> or <code>150</code>) and press <kbd>Return</kbd>. Repeat for each wall; the loop closes when you get back to the start.</li>
         <li><kbd>I</kbd> for interior walls. Click existing corners; they snap.</li>
         <li><kbd>A</kbd> and click each room's corners, then the first corner again. Type the room name. Change <i>Area type</i> in the strip for garage, attic or exterior.</li>
         <li><kbd>T</kbd> outlines the stair opening. <kbd>D</kbd> <kbd>N</kbd> <kbd>O</kbd> add a door, window or opening; set width, distance from wall end <b>A</b>, hinge and swing on the right.</li>
       </ul></li>
-    <li><b>Draw the second floor.</b> Click <b>Second Floor</b>, tick <b>Ghost</b>, and trace over the blue outline of the first floor so walls and stairs line up.</li>
+    <li><b>Draw the other floors.</b> Click the next floor in the toolbar, tick <b>Ghost</b>, and trace over the blue outline of the floor below so walls and stairs line up. Need a basement or another story? <b>Add floor</b> is in the House panel (click empty space on the plan), where you can also rename or delete floors.</li>
     <li><b>Place devices.</b> Press a device key (page 4) and click near a wall; wall devices snap to it facing into the room. Ceiling lights snap to the room's center. Set GFCI/AFCI, switch type or light type in the strip first, or later on the right.</li>
     <li><b>Number devices.</b> When the plan is complete, click empty space, then <b>Renumber all devices…</b> on the right so numbers run room by room.</li>
     <li><b>Set up panels</b> (Panels view).
@@ -146,6 +145,7 @@
 
   <h2 style="margin-top:22px">Tips</h2>
   <ul>
+    <li><b>Detached garage or shed:</b> draw it on the floor it sits on, at its real distance from the house, with its own walls and room. Add a subpanel for it with <b>+ Add panel</b> (set <b>Fed from</b> to its 2-pole breaker). When buildings are 10 ft or more apart, <b>Print</b> gives each its own sheet so the house stays readable.</li>
     <li>Device numbers and labels show on the plan only when zoomed in; zoom out for a clean view.</li>
     <li><b>Solid</b> symbols are verified circuits; <b>dashed</b> ones aren't tested yet. Changing a device's circuit clears its verified flag.</li>
     <li>Select a switch to see dashed lines to everything it controls; select a light to see its switches.</li>

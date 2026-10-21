@@ -62,7 +62,7 @@ function sideHelp(doc) {
     <p class="meta">Use <b>+ Add panel</b> in the toolbar for another subpanel.</p>
     <p class="meta">Slots are numbered odd on the left, even on the right, top to bottom — matching the labels you'll print in Phase 5.</p>
     <p class="meta">${doc.breakers.length ? plural(doc.breakers.length, 'breaker') : 'No breakers yet'} · ${plural(n, 'device')} not on a circuit</p>
-    ${n ? '<button id="pi-unassigned">Show unassigned devices on the plan</button>' : ''}`;
+    ${n ? '<button id="pi-unassigned" title="Go to the plan with the Unassigned view on">Show unassigned devices on the plan</button>' : ''}`;
   side.querySelector('#pi-unassigned')?.addEventListener('click', () => setView({ mode: 'plan', display: 'unassigned', focusBreakerId: null }));
 }
 
@@ -113,10 +113,10 @@ function sideBreaker(doc, b, stats) {
       <p class="meta"><b>${plural(st.total, 'device')}</b>${st.total ? ` · ${st.verified} verified` : ''}${types ? `<br>${types}` : ''}${st.rooms.length ? `<br>Rooms: ${st.rooms.map(esc).join(', ')}` : ''}</p>
       ${devs.length ? `<div class="code-list">${devs.map(d => `<span class="code-chip${d.verified ? '' : ' unverified'}" title="${esc(DEVICE_NAMES[d.type])}${d.label ? ` — ${esc(d.label)}` : ''}${d.verified ? '' : ' (not verified)'}">${esc(deviceCode(doc, d))}</span>`).join('')}</div>` : ''}
       <div class="btn-col">
-        <button id="pi-assign" class="primary">Assign devices on the plan…</button>
-        <button id="pi-show"${st.total ? '' : ' disabled'}>Show only this circuit on the plan</button>
+        <button id="pi-assign" class="primary" title="Go to the plan with the Assign tool (B) set to this breaker">Assign devices on the plan…</button>
+        <button id="pi-show" title="Go to the plan and dim everything not on this breaker"${st.total ? '' : ' disabled'}>Show only this circuit on the plan</button>
       </div>`}
-    <button id="pi-delete" class="danger">Delete breaker</button>`;
+    <button id="pi-delete" class="danger" title="Remove this breaker. Its devices become unassigned.">Delete breaker</button>`;
 
   const edit = (label, fn) => store.commit(label, d => fn(d.breakers.find(x => x.id === b.id), d));
   bindChange('#pi-label', el => edit('Label breaker', x => { x.label = el.value.trim(); }), KEEP);
@@ -249,7 +249,7 @@ function renderToolbar(doc) {
   const n = unassignedDevices(doc).length;
   toolbar.innerHTML = `
     <div class="tb-group"><span class="tb-label">Panels</span>
-      <button id="pt-add" class="primary"${store.isReadOnly() ? ' disabled' : ''}>+ Add panel</button></div>
+      <button id="pt-add" class="primary" title="Add another panel, such as a subpanel in a garage or detached building. Then set what feeds it."${store.isReadOnly() ? ' disabled' : ''}>+ Add panel</button></div>
     <div class="tb-sep"></div>
     <span class="meta">${plural(doc.panels.length, 'panel')} · ${plural(doc.breakers.length, 'breaker')} · ${plural(n, 'device')} not on a circuit</span>
     <div class="tb-spacer"></div>

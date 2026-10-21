@@ -1,5 +1,6 @@
 // File System Access API: open and save the house JSON in place (Chrome/Edge only).
-// The last file handle is kept in IndexedDB so "Reopen last" works across sessions.
+// Recently used file handles are kept in IndexedDB so "Open recent" works across sessions
+// (per browser: a new computer or browser starts with an empty list).
 
 import { migrate, validate } from './model.js';
 
@@ -45,13 +46,37 @@ async function ensurePermission(handle, mode) {
   return (await handle.requestPermission(opts)) === 'granted';
 }
 
+const RECENT_MAX = 6;
+
+async function loadRecent() {
+  try {
+    const list = (await kvGet('recent')) ?? [];
+    const legacy = await kvGet('lastHandle'); // single-file memory from earlier versions
+    if (legacy && !list.length) list.push(legacy);
+    return list;
+  } catch { return []; }
+}
+
+async function rememberRecent(handle) {
+  const rest = [];
+  for (const h of await loadRecent()) {
+    try { if (!(await h.isSameEntry(handle))) rest.push(h); } catch { rest.push(h); }
+  }
+  await kvSet('recent', [handle, ...rest].slice(0, RECENT_MAX));
+}
+
+// Names of recently used files, newest first.
+export async function recentFiles() { return (await loadRecent()).map(h => h.name); }
+
+export async function clearRecent() { await kvSet('recent', []); await kvSet('lastHandle', null); }
+
 async function readHandle(handle) {
   const file = await handle.getFile();
   const raw = JSON.parse(await file.text());
   const { doc, readOnly, warning } = migrate(raw);
   const problems = validate(doc);
   currentHandle = handle;
-  await kvSet('lastHandle', handle);
+  await rememberRecent(handle);
   return { doc, readOnly, warning, problems, name: handle.name };
 }
 
@@ -60,15 +85,21 @@ export async function openFile() {
   return readHandle(handle);
 }
 
-export async function lastFileName() {
-  try { return (await kvGet('lastHandle'))?.name ?? null; } catch { return null; }
-}
-
-export async function reopenLast() {
-  const handle = await kvGet('lastHandle');
-  if (!handle) throw new Error('No recent file.');
+// Open the i-th recent file (needs a click for the browser's permission prompt).
+export async function openRecent(i) {
+  const handle = (await loadRecent())[i];
+  if (!handle) throw new Error('That file is no longer in the recent list.');
   if (!(await ensurePermission(handle, 'readwrite'))) throw new Error('Permission to the file was not granted.');
-  return readHandle(handle);
+  try {
+    return await readHandle(handle);
+  } catch (err) {
+    if (err?.name === 'NotFoundError') {
+      const rest = (await loadRecent()).filter((_, k) => k !== i);
+      await kvSet('recent', rest);
+      throw new Error(`${handle.name} has been moved or deleted, so it was removed from the recent list.`);
+    }
+    throw err;
+  }
 }
 
 function serialize(doc) {
@@ -97,6 +128,6 @@ export async function saveFileAs(doc) {
   });
   await writeHandle(handle, doc);
   currentHandle = handle;
-  await kvSet('lastHandle', handle);
+  await rememberRecent(handle);
   return handle.name;
 }

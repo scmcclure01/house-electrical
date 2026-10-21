@@ -376,13 +376,20 @@ export function houseBounds(doc) {
 }
 
 // A standalone SVG of one floor for printing. rect = world bounds to show; k = paper CSS px per world inch.
-export function printFloorSVG(doc, floorId, rect, k, { tagMode = 'numbers', dims = false } = {}) {
+let clipCounter = 0;
+// clip = world rect to show (anything outside it is hidden, e.g. a neighboring building), or null.
+export function printFloorSVG(doc, floorId, rect, k, { tagMode = 'numbers', dims = false, clip = null } = {}) {
   const saved = camera.scale;
   camera.scale = k; // px() / symScale() now produce sizes in paper pixels
   printing = { tagMode, dims };
   try {
     const w = rect.maxX - rect.minX, h = rect.maxY - rect.minY;
-    return `<svg class="print-plan" xmlns="http://www.w3.org/2000/svg" viewBox="${f(rect.minX)} ${f(rect.minY)} ${f(w)} ${f(h)}" width="${f((w * k) / 96)}in" height="${f((h * k) / 96)}in">${floorMarkup(doc, floorId, null)}</svg>`;
+    let body = floorMarkup(doc, floorId, null);
+    if (clip) {
+      const id = `pclip${++clipCounter}`; // ids must be unique across the several inline SVGs on one page
+      body = `<clipPath id="${id}"><rect x="${f(clip.minX)}" y="${f(clip.minY)}" width="${f(clip.maxX - clip.minX)}" height="${f(clip.maxY - clip.minY)}"/></clipPath><g clip-path="url(#${id})">${body}</g>`;
+    }
+    return `<svg class="print-plan" xmlns="http://www.w3.org/2000/svg" viewBox="${f(rect.minX)} ${f(rect.minY)} ${f(w)} ${f(h)}" width="${f((w * k) / 96)}in" height="${f((h * k) / 96)}in">${body}</svg>`;
   } finally {
     camera.scale = saved;
     printing = null;

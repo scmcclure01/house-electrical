@@ -1,6 +1,6 @@
 # House Electrical
 
-A browser tool for documenting a home's electrical circuits on a two-floor plan: walls and rooms,
+A browser tool for documenting a home's electrical circuits on a floor plan of one to four floors: walls and rooms,
 outlets/switches/lights with standard plan symbols, panels and breakers, which breaker feeds what (and whether
 you've verified it), which switch controls what, and printable plans, circuit tables, panel schedules and
 breaker labels.

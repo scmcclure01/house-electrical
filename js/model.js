@@ -130,15 +130,20 @@ export function id(prefix) {
   return `${prefix}_${Date.now().toString(36)}${idCounter.toString(36).padStart(2, '0')}`;
 }
 
-export function newHouse(name = 'My House') {
+const ORDINALS = ['First', 'Second', 'Third', 'Fourth'];
+export const MAX_FLOORS = 4;
+
+export function floorNames(count) {
+  return count === 1 ? ['Main Floor'] : Array.from({ length: count }, (_, i) => `${ORDINALS[i]} Floor`);
+}
+
+export function newHouse(name = 'My House', floorCount = 2) {
+  const names = floorNames(floorCount);
   return {
     schemaVersion: SCHEMA_VERSION,
     meta: { name, modified: new Date().toISOString(), notes: '' },
     settings: { gridIn: 6, defaultWallIn: { exterior: 6, interior: 4 } },
-    floors: [
-      { id: 'F1', name: 'First Floor', order: 1 },
-      { id: 'F2', name: 'Second Floor', order: 2 },
-    ],
+    floors: names.map((n, i) => ({ id: `F${i + 1}`, name: n, order: i + 1 })),
     walls: [],
     openings: [],
     areas: [],
@@ -195,6 +200,7 @@ export function validate(doc) {
   const errs = [];
   const ids = new Set();
   const dup = (x, what) => { if (ids.has(x.id)) errs.push(`Duplicate id ${x.id} (${what})`); ids.add(x.id); };
+  if (!doc.floors.length) errs.push('The house has no floors');
   const floorIds = new Set(doc.floors.map(f => f.id));
   doc.floors.forEach(f => dup(f, 'floor'));
   doc.walls.forEach(w => { dup(w, 'wall'); if (!floorIds.has(w.floorId)) errs.push(`Wall ${w.id} has unknown floor`); });
@@ -280,6 +286,89 @@ export function areaAt(doc, floorId, p) {
     if (A < bestA) { best = a; bestA = A; }
   }
   return best;
+}
+
+// ---------- floors ----------
+// A floor's number in device codes is its `order` (R103 = floor 1). New floors take the next number,
+// and deleting a floor never renumbers the others, so existing device numbers stay valid.
+export function addFloor(doc, name) {
+  const order = Math.max(0, ...doc.floors.map(f => f.order)) + 1;
+  let n = order;
+  while (doc.floors.some(f => f.id === `F${n}`)) n++;
+  const floor = { id: `F${n}`, name: name || `${ORDINALS[doc.floors.length] ?? `Floor ${order}`} Floor`, order };
+  doc.floors.push(floor);
+  return floor;
+}
+
+// Everything that would go if this floor were deleted.
+export function floorContents(doc, floorId) {
+  return {
+    walls: doc.walls.filter(w => w.floorId === floorId).map(w => w.id),
+    areas: doc.areas.filter(a => a.floorId === floorId).map(a => a.id),
+    devices: doc.devices.filter(d => d.floorId === floorId).map(d => d.id),
+  };
+}
+
+export function deleteFloor(doc, floorId) {
+  if (doc.floors.length < 2) return false;
+  const c = floorContents(doc, floorId);
+  deleteIds(doc, [...c.walls, ...c.areas, ...c.devices]);
+  doc.floors = doc.floors.filter(f => f.id !== floorId);
+  return true;
+}
+
+// ---------- buildings ----------
+// Separate structures (a detached garage, a shed) are just walls and rooms drawn some distance from the
+// house. For printing we group everything into buildings: items whose extents are within `gapIn` of each
+// other belong together. Exterior areas (patios, yards) don't join buildings; they extend the one building
+// they overlap, if exactly one. Returns [{index, name, bounds}] with the largest footprint first.
+export function buildings(doc, gapIn = 120) {
+  const rects = [];
+  const rectOf = pts => {
+    const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+    return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+  };
+  for (const w of doc.walls) rects.push({ r: rectOf([w.a, w.b]) });
+  for (const a of doc.areas) if (a.kind !== 'exterior') rects.push({ r: rectOf(a.points), area: a });
+  for (const d of doc.devices) rects.push({ r: rectOf([d]) });
+  const near = (a, b) => a.minX - gapIn <= b.maxX && b.minX - gapIn <= a.maxX && a.minY - gapIn <= b.maxY && b.minY - gapIn <= a.maxY;
+  // Union-find over rectangles that are near each other.
+  const parent = rects.map((_, i) => i);
+  const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) if (near(rects[i].r, rects[j].r)) parent[find(i)] = find(j);
+  const groups = new Map();
+  rects.forEach((x, i) => {
+    const g = groups.get(find(i)) ?? { bounds: null, areas: [] };
+    const b = g.bounds;
+    g.bounds = b ? { minX: Math.min(b.minX, x.r.minX), minY: Math.min(b.minY, x.r.minY), maxX: Math.max(b.maxX, x.r.maxX), maxY: Math.max(b.maxY, x.r.maxY) } : { ...x.r };
+    if (x.area) g.areas.push(x.area);
+    groups.set(find(i), g);
+  });
+  const list = [...groups.values()];
+  for (const a of doc.areas.filter(a => a.kind === 'exterior')) {
+    const ar = rectOf(a.points);
+    const hit = list.filter(g => near(g.bounds, ar));
+    if (hit.length === 1) {
+      const b = hit[0].bounds;
+      hit[0].bounds = { minX: Math.min(b.minX, ar.minX), minY: Math.min(b.minY, ar.minY), maxX: Math.max(b.maxX, ar.maxX), maxY: Math.max(b.maxY, ar.maxY) };
+    }
+  }
+  const size = g => (g.bounds.maxX - g.bounds.minX) * (g.bounds.maxY - g.bounds.minY);
+  list.sort((a, b) => size(b) - size(a));
+  return list.map((g, index) => {
+    const biggest = g.areas.sort((a, b) => Math.abs(polygonArea(b.points)) - Math.abs(polygonArea(a.points)))[0];
+    return { index, name: index === 0 ? 'Main building' : biggest?.name ?? `Building ${index + 1}`, bounds: g.bounds };
+  });
+}
+
+export const inBounds = (p, b) => p.x >= b.minX && p.x <= b.maxX && p.y >= b.minY && p.y <= b.maxY;
+
+// Does anything exist on this floor inside these bounds?
+export function floorHasContent(doc, floorId, b) {
+  const inside = pts => pts.some(p => inBounds(p, b));
+  return doc.walls.some(w => w.floorId === floorId && inside([w.a, w.b])) ||
+    doc.areas.some(a => a.floorId === floorId && a.kind !== 'exterior' && inside(a.points)) ||
+    doc.devices.some(d => d.floorId === floorId && inBounds(d, b));
 }
 
 export function wallLength(w) { return Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y); }
